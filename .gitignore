@@ -3,4 +3,4 @@ venv/
 __pycache__/
 indice/
 docs/*
-!docs/LEEME.md
+!docs/README.md

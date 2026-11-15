@@ -1,0 +1,1 @@
+Pon las guías clinicas en PDF aquí Y ejecuta: python ingest.py
