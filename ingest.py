@@ -1,11 +1,13 @@
 import os
 import sys
+import time #porque en Gemini tengo un limite de fragmentos por minuto y no los puedo enviar todos simultaneamente
+#por eso los envio en lotes esperando un minuto entre ellos
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
-
-from config import CARPETA_DOCS
+from langchain_core.vectorstores import InMemoryVectorStore
+from config import CARPETA_DOCS, RUTA_INDICE, get_embeddings
 
 def cargar_documentos(carpeta: str) -> list[Document]:
     """Lee cada archivo y devuelve una lista de Documents con su texto
@@ -33,14 +35,22 @@ def main():
     if not documentos:
         sys.exit(f"No hay documentos en '{CARPETA_DOCS}/'. Añade algún PDF y vuelve a ejecutar.")
     print(f"{len(documentos)} páginas leídas")
-# son trozos de 1000 caracteres para no cortar una idea por la mitad por eso tambien un overlap de 150
-    troceador = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
+# son trozos de 2000 caracteres para no cortar una idea por la mitad por eso tambien un overlap de 150
+    troceador = RecursiveCharacterTextSplitter(chunk_size=2000, chunk_overlap=200)
     fragmentos = troceador.split_documents(documentos)
-    #ejemplo de como se ve un fragmento 
-    print("\nEjemplo de fragmento:")
-    print(fragmentos[0].metadata)
-    print(fragmentos[0].page_content)
+     
+    print("Calculando embeddings...")
+    almacen = InMemoryVectorStore(embedding=get_embeddings())
+    LOTE = 90  # el plan gratuito permite 100 fragmentos por minuto
+    for i in range(0, len(fragmentos), LOTE):
+        almacen.add_documents(fragmentos[i:i + LOTE])
+        print(f"  {min(i + LOTE, len(fragmentos))}/{len(fragmentos)} fragmentos")
+        if i + LOTE < len(fragmentos):
+            time.sleep(61)  # espero un minuto para no pasar el límite
 
+    os.makedirs(os.path.dirname(RUTA_INDICE), exist_ok=True)
+    almacen.dump(RUTA_INDICE)
+    print(f"Índice guardado en {RUTA_INDICE}")
 
 if __name__ == "__main__":
     main()
