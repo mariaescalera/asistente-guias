@@ -41,7 +41,7 @@ def main():
      
     print("Calculando embeddings...")
     almacen = InMemoryVectorStore(embedding=get_embeddings())
-    LOTE = 90  # el plan gratuito permite 100 fragmentos por minuto
+    LOTE = 40  # el plan gratuito permite 100 fragmentos por minuto
     for i in range(0, len(fragmentos), LOTE):
         almacen.add_documents(fragmentos[i:i + LOTE])
         print(f"  {min(i + LOTE, len(fragmentos))}/{len(fragmentos)} fragmentos")
