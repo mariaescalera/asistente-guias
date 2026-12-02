@@ -4,6 +4,7 @@ import sys
 from langchain.agents import create_agent
 from langchain.tools import tool
 from langchain_core.vectorstores import InMemoryVectorStore
+from langgraph.checkpoint.memory import InMemorySaver #para que recuerde lo anterior y la pregunta no empiece de cero
 from config import RUTA_INDICE, get_embeddings, get_llm
 #hay que especificar que no tenga alucinaciones o invente y cite la fuente
 SYSTEM_PROMPT= """Eres un asistente de apoyo para profesionales sanitarios.
@@ -13,7 +14,9 @@ Reglas:
 - Si la información no aparece en las guías, dilo claramente. No inventes nada.
 - Cita las fuentes al final de cada respuesta con el formato [documento, pág. X].
 - Responde en el idioma de la pregunta, de forma clara y concisa.
-- La decisión clínica final siempre la toma el profesional"""
+- La decisión clínica final siempre la toma el profesional
+- Si te preguntan qué documentos tienes, usa `listar_documentos`
+- Si te piden el IMC, usa `calcular_imc`"""
 
 _almacen = None
 
@@ -40,8 +43,31 @@ def buscar_en_guias(consulta: str) -> str:
         fuente = doc.metadata["fuente"] + (f", pág. {pagina}" if pagina else "")
         bloques.append(f"[{fuente}]\n{doc.page_content}")
     return "\n\n---\n\n".join(bloques)
+@tool
+def listar_documentos() -> str:
+    """Devuelve la lista de guías clínicas disponibles en la base de conocimiento."""
+    fuentes = {v["metadata"]["fuente"] for v in get_almacen().store.values()}
+    return "\n".join(sorted(fuentes))
 
-HERRAMIENTAS = [buscar_en_guias]
+
+@tool
+def calcular_imc(peso_kg: float, altura_m: float) -> str:
+    """Calcula el índice de masa corporal (IMC) a partir del peso en kg y la altura en metros,
+    y lo clasifica según las categorías de la OMS para adultos."""
+    if peso_kg <= 0 or altura_m <= 0:
+        return "El peso y la altura deben ser positivos."
+    imc = peso_kg / altura_m**2
+    if imc < 18.5:
+        categoria = "bajo peso"
+    elif imc < 25:
+        categoria = "normopeso"
+    elif imc < 30:
+        categoria = "sobrepeso"
+    else:
+        categoria = "obesidad"
+    return f"IMC = {imc:.1f} kg/m² ({categoria}, clasificación OMS para adultos)"
+
+HERRAMIENTAS = [buscar_en_guias, listar_documentos, calcular_imc]
 
 
 def crear_agente(llm=None):
@@ -50,6 +76,7 @@ def crear_agente(llm=None):
         model=llm or get_llm(),
         tools=HERRAMIENTAS,
         system_prompt=SYSTEM_PROMPT,
+        checkpointer=InMemorySaver(), #el agente recuerda mensajes anteriores
     )
 
 
